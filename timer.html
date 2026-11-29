@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Deadline Timer</title>
+
+  <!-- Google Fonts: Inter & Roboto Mono for tabular numerals -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            surface: {
+              bg: '#131318',
+              container: '#1E1F26',
+              pill: '#32343D',
+              pillHover: '#3C3E49',
+              track: '#363844',
+            },
+            periwinkle: {
+              DEFAULT: '#A8C7FA',
+              text: '#D3E3FD',
+              muted: '#8E919F',
+              outline: '#4C8DF6',
+            },
+            overdue: {
+              DEFAULT: '#F2B8B5',
+              text: '#F9DEDC',
+              bg: '#410E0B',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom styling for smooth circular progress, tabular numbers, and native dark inputs */
+    body {
+      background-color: #131318;
+      color: #D3E3FD;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+    }
+
+    /* Native dark theme for date input */
+    input[type="date"],
+    input[type="datetime-local"] {
+      color-scheme: dark;
+    }
+
+    /* Pulse animation when deadline is reached */
+    @keyframes gentlePulse {
+      0%, 100% {
+        opacity: 1;
+        filter: drop-shadow(0 0 8px rgba(242, 184, 181, 0.35));
+      }
+      50% {
+        opacity: 0.65;
+        filter: drop-shadow(0 0 2px rgba(242, 184, 181, 0.1));
+      }
+    }
+
+    .ring-overdue-pulse {
+      animation: gentlePulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* Custom subtle scrollbar for deadline switcher */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #131318;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #363844;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between overflow-x-hidden selection:bg-periwinkle/30">
+
+  <!-- Top Minimal Utility Bar -->
+  <header class="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between z-20 relative">
+    <!-- Left: Burger Menu -->
+    <div class="relative" id="burgerMenuWrapper">
+      <button
+        id="burgerMenuBtn"
+        type="button"
+        class="p-2.5 rounded-full bg-surface-container hover:bg-surface-pill transition-colors text-periwinkle-text/90 border border-white/5"
+        title="Menu"
+        aria-label="Open Menu"
+        aria-expanded="false"
+      >
+        <svg class="w-5 h-5 text-periwinkle" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+
+      <!-- Burger Dropdown Menu -->
+      <div
+        id="burgerDropdown"
+        class="hidden absolute left-0 mt-2 w-60 rounded-2xl bg-surface-container border border-white/10 shadow-2xl py-2 z-30 origin-top-left"
+        role="menu"
+      >
+        <button
+          id="menuNewDeadlineBtn"
+          type="button"
+          class="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-surface-pill transition-colors text-left"
+          role="menuitem"
+        >
+          <svg class="w-4 h-4 text-periwinkle shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <div>
+            <div class="text-sm font-medium text-periwinkle-text">New Deadline</div>
+            <div class="text-[11px] text-periwinkle-muted">Fixed date &amp; time</div>
+          </div>
+        </button>
+
+        <button
+          id="menuNewTimerBtn"
+          type="button"
+          class="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-surface-pill transition-colors text-left"
+          role="menuitem"
+        >
+          <svg class="w-4 h-4 text-periwinkle shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div>
+            <div class="text-sm font-medium text-periwinkle-text">New Timer</div>
+            <div class="text-[11px] text-periwinkle-muted">Basic countdown duration</div>
+          </div>
+        </button>
+
+        <div class="my-1.5 border-t border-white/10"></div>
+
+        <button
+          id="menuResetArcBtn"
+          type="button"
+          class="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-surface-pill transition-colors text-left"
+          role="menuitem"
+        >
+          <svg class="w-4 h-4 text-periwinkle-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <div>
+            <div class="text-sm font-medium text-periwinkle-text">Reset Arc</div>
+            <div class="text-[11px] text-periwinkle-muted">Reset visual circle to 100%</div>
+          </div>
+        </button>
+
+        <button
+          id="openListBtn"
+          type="button"
+          class="w-full px-4 py-2.5 flex items-center justify-between hover:bg-surface-pill transition-colors text-left"
+          role="menuitem"
+        >
+          <div class="flex items-center gap-3">
+            <svg class="w-4 h-4 text-periwinkle-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h10" />
+            </svg>
+            <span class="text-sm font-medium text-periwinkle-text">Saved</span>
+          </div>
+          <span id="headerDeadlineCount" class="px-2 py-0.5 text-[11px] rounded-full bg-surface-pill text-periwinkle">1</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Sound Toggle -->
+    <div class="flex items-center">
+      <button
+        id="soundToggleBtn"
+        type="button"
+        class="p-2.5 rounded-full bg-surface-container hover:bg-surface-pill transition-colors text-periwinkle-text/80 border border-white/5"
+        title="Toggle Completion Chime"
+        aria-label="Toggle Sound"
+      >
+        <!-- Sound On Icon -->
+        <svg id="soundOnIcon" class="w-4 h-4 text-periwinkle" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+        </svg>
+        <!-- Sound Off Icon (Hidden by default) -->
+        <svg id="soundOffIcon" class="w-4 h-4 text-periwinkle-muted hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Center Circular Countdown Ring (Faithful to Reference Image) -->
+  <main class="flex-1 flex flex-col items-center justify-center px-4 my-auto">
+    <div class="relative flex items-center justify-center w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] md:w-[390px] md:h-[390px]">
+      <!-- SVG Ring -->
+      <svg class="w-full h-full -rotate-90 transform" viewBox="0 0 360 360">
+        <!-- Background Inactive Track -->
+        <circle
+          cx="180"
+          cy="180"
+          r="164"
+          fill="none"
+          stroke="#363844"
+          stroke-width="6.5"
+        />
+        <!-- Active Progress Arc -->
+        <circle
+          id="progressRing"
+          cx="180"
+          cy="180"
+          r="164"
+          fill="none"
+          stroke="#A8C7FA"
+          stroke-width="6.5"
+          stroke-linecap="round"
+          stroke-dasharray="1030.44"
+          stroke-dashoffset="0"
+          class="transition-colors duration-300"
+        />
+      </svg>
+
+      <!-- Center Countdown & Deadline Metadata -->
+      <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
+        <!-- Optional Task/Deadline Label -->
+        <div
+          id="displayTitle"
+          class="text-xs sm:text-sm font-medium tracking-wide uppercase text-periwinkle/80 mb-1.5 max-w-[230px] truncate"
+        >
+          Project Milestone
+        </div>
+
+        <!-- Main Countdown Numerals -->
+        <div
+          id="countdownDisplay"
+          class="text-5xl sm:text-6xl md:text-[64px] font-normal tracking-tight text-periwinkle-text tabular-nums leading-none select-all"
+        >
+          02:04:35
+        </div>
+
+        <!-- Target Due Timestamp Label (Deadline mode) -->
+        <button
+          id="ringDeadlineSubtitle"
+          type="button"
+          class="mt-3 px-3 py-1 rounded-full hover:bg-white/5 transition-colors text-xs sm:text-sm text-periwinkle-muted flex items-center gap-1.5 max-w-[250px]"
+          title="Click to edit deadline"
+        >
+          <svg class="w-3.5 h-3.5 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="dueTextDisplay" class="truncate">Due today at 5:00 PM</span>
+        </button>
+
+        <!-- Basic Timer Controls (Timer mode only) -->
+        <div id="timerRingControls" class="hidden mt-4 flex items-center gap-2.5">
+          <button
+            id="timerPlayPauseBtn"
+            type="button"
+            class="px-4 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-periwinkle-text text-xs font-medium flex items-center gap-1.5 border border-periwinkle-outline/60 transition-colors"
+          >
+            <svg id="timerPlayPauseIcon" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6" />
+            </svg>
+            <span id="timerPlayPauseLabel">Pause</span>
+          </button>
+          <button
+            id="timerResetBtn"
+            type="button"
+            class="p-2 rounded-full bg-surface-pill hover:bg-surface-pillHover text-periwinkle-muted hover:text-periwinkle-text border border-white/5 transition-colors"
+            title="Reset Timer"
+            aria-label="Reset Timer"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Dismiss Alarm Pill (Shown only when alarm is ringing) -->
+        <button
+          id="dismissAlarmBtn"
+          type="button"
+          class="hidden mt-3 px-4 py-1.5 rounded-full bg-overdue-bg hover:opacity-90 text-overdue-text text-xs font-medium border border-overdue transition-all flex items-center gap-1.5"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span>Dismiss Alarm</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <div class="h-6"></div>
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div
+    id="toastBanner"
+    class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-surface-container border border-periwinkle/30 text-periwinkle-text text-xs sm:text-sm font-medium shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-[-8px]"
+  >
+    Progress arc reset to current time
+  </div>
+
+  <!-- MODAL 1: Set / Edit Deadline -->
+  <div
+    id="deadlineModal"
+    class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-md rounded-3xl bg-surface-container border border-white/10 p-6 shadow-2xl transform transition-all">
+      <div class="flex items-center justify-between mb-5">
+        <h2 id="modalHeading" class="text-lg font-medium text-periwinkle-text">Set Target Deadline</h2>
+        <button
+          id="closeModalBtn"
+          type="button"
+          class="p-2 rounded-full hover:bg-white/10 text-periwinkle-muted hover:text-periwinkle-text transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="deadlineForm" class="space-y-4">
+        <!-- Deadline Title -->
+        <div>
+          <label for="deadlineTitleInput" class="block text-xs font-medium text-periwinkle-muted mb-1.5">
+            Deadline Label (optional)
+          </label>
+          <input
+            id="deadlineTitleInput"
+            type="text"
+            maxlength="40"
+            placeholder="e.g., Submit Design Proposal"
+            class="w-full px-4 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-sm text-periwinkle-text placeholder-periwinkle-muted/50"
+          />
+        </div>
+
+        <!-- Target Date Picker -->
+        <div>
+          <label for="deadlineDateInput" class="block text-xs font-medium text-periwinkle-muted mb-1.5">
+            Due Date
+          </label>
+          <input
+            id="deadlineDateInput"
+            type="date"
+            required
+            class="w-full px-4 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-sm text-periwinkle-text"
+          />
+        </div>
+
+        <!-- Target Time Picker (HH : MM AM/PM) -->
+        <div>
+          <span class="block text-xs font-medium text-periwinkle-muted mb-1.5">Due Time</span>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label for="deadlineHoursInput" class="block text-[11px] text-periwinkle-muted mb-1 text-center">HH</label>
+              <input
+                id="deadlineHoursInput"
+                type="number"
+                min="1"
+                max="12"
+                value="5"
+                required
+                class="w-full px-3 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-center text-lg font-medium text-periwinkle-text tabular-nums"
+              />
+            </div>
+            <div>
+              <label for="deadlineMinutesInput" class="block text-[11px] text-periwinkle-muted mb-1 text-center">MM</label>
+              <input
+                id="deadlineMinutesInput"
+                type="number"
+                min="0"
+                max="59"
+                value="00"
+                required
+                class="w-full px-3 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-center text-lg font-medium text-periwinkle-text tabular-nums"
+              />
+            </div>
+            <div>
+              <span class="block text-[11px] text-periwinkle-muted mb-1 text-center">AM / PM</span>
+              <button
+                id="deadlineAmPmBtn"
+                type="button"
+                data-ampm="PM"
+                class="w-full px-3 py-3 rounded-2xl bg-surface-bg border border-white/10 hover:border-periwinkle-outline focus:border-periwinkle-outline focus:outline-none text-center text-lg font-medium text-periwinkle transition-colors"
+                title="Click to switch AM / PM"
+              >
+                PM
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Preset Chips -->
+        <div>
+          <span class="block text-xs font-medium text-periwinkle-muted mb-2">Quick Presets</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-preset="15m" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">+15m</button>
+            <button type="button" data-preset="30m" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">+30m</button>
+            <button type="button" data-preset="1h" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">+1h</button>
+            <button type="button" data-preset="2h" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">+2h</button>
+            <button type="button" data-preset="3h" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">+3h</button>
+            <button type="button" data-preset="eod" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle transition-colors">Today 5:00 PM</button>
+            <button type="button" data-preset="midnight" class="preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle transition-colors">Midnight</button>
+          </div>
+        </div>
+
+        <!-- Validation Error Message -->
+        <p id="formErrorMsg" class="text-xs text-overdue hidden">
+          Please choose a future date and time.
+        </p>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center justify-end gap-2.5 pt-3">
+          <button
+            id="cancelModalBtn"
+            type="button"
+            class="px-5 py-2.5 rounded-full text-sm font-medium text-periwinkle-muted hover:text-periwinkle-text hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="px-6 py-2.5 rounded-full bg-periwinkle text-surface-bg font-semibold text-sm hover:opacity-95 active:scale-[0.98] transition-all"
+          >
+            Start Tracking
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 1B: Set / Edit Basic Timer -->
+  <div
+    id="timerModal"
+    class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-md rounded-3xl bg-surface-container border border-white/10 p-6 shadow-2xl transform transition-all">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-lg font-medium text-periwinkle-text">New Timer</h2>
+        <button
+          id="closeTimerModalBtn"
+          type="button"
+          class="p-2 rounded-full hover:bg-white/10 text-periwinkle-muted hover:text-periwinkle-text transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="timerForm" class="space-y-4">
+        <!-- Timer Title -->
+        <div>
+          <label for="timerTitleInput" class="block text-xs font-medium text-periwinkle-muted mb-1.5">
+            Timer Label (optional)
+          </label>
+          <input
+            id="timerTitleInput"
+            type="text"
+            maxlength="40"
+            placeholder="e.g., Focus Session"
+            class="w-full px-4 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-sm text-periwinkle-text placeholder-periwinkle-muted/50"
+          />
+        </div>
+
+        <!-- Duration H / M / S -->
+        <div>
+          <span class="block text-xs font-medium text-periwinkle-muted mb-1.5">Duration</span>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label for="timerHoursInput" class="block text-[11px] text-periwinkle-muted mb-1 text-center">Hours</label>
+              <input
+                id="timerHoursInput"
+                type="number"
+                min="0"
+                max="99"
+                value="0"
+                class="w-full px-3 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-center text-lg font-medium text-periwinkle-text tabular-nums"
+              />
+            </div>
+            <div>
+              <label for="timerMinutesInput" class="block text-[11px] text-periwinkle-muted mb-1 text-center">Minutes</label>
+              <input
+                id="timerMinutesInput"
+                type="number"
+                min="0"
+                max="59"
+                value="25"
+                class="w-full px-3 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-center text-lg font-medium text-periwinkle-text tabular-nums"
+              />
+            </div>
+            <div>
+              <label for="timerSecondsInput" class="block text-[11px] text-periwinkle-muted mb-1 text-center">Seconds</label>
+              <input
+                id="timerSecondsInput"
+                type="number"
+                min="0"
+                max="59"
+                value="0"
+                class="w-full px-3 py-3 rounded-2xl bg-surface-bg border border-white/10 focus:border-periwinkle-outline focus:outline-none text-center text-lg font-medium text-periwinkle-text tabular-nums"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Timer Presets -->
+        <div>
+          <span class="block text-xs font-medium text-periwinkle-muted mb-2">Quick Presets</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-timer-sec="60" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">1m</button>
+            <button type="button" data-timer-sec="300" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">5m</button>
+            <button type="button" data-timer-sec="600" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">10m</button>
+            <button type="button" data-timer-sec="900" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">15m</button>
+            <button type="button" data-timer-sec="1500" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle transition-colors">25m</button>
+            <button type="button" data-timer-sec="2700" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">45m</button>
+            <button type="button" data-timer-sec="3600" class="timer-preset-chip px-3 py-1.5 rounded-full bg-surface-pill hover:bg-surface-pillHover text-xs font-medium text-periwinkle-text transition-colors">1h</button>
+          </div>
+        </div>
+
+        <!-- Validation Error Message -->
+        <p id="timerFormErrorMsg" class="text-xs text-overdue hidden">
+          Please enter a duration greater than 0 seconds.
+        </p>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center justify-end gap-2.5 pt-3">
+          <button
+            id="cancelTimerModalBtn"
+            type="button"
+            class="px-5 py-2.5 rounded-full text-sm font-medium text-periwinkle-muted hover:text-periwinkle-text hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="px-6 py-2.5 rounded-full bg-periwinkle text-surface-bg font-semibold text-sm hover:opacity-95 active:scale-[0.98] transition-all"
+          >
+            Start Timer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Saved Deadlines & Timers Drawer/Modal -->
+  <div
+    id="listModal"
+    class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-md rounded-3xl bg-surface-container border border-white/10 p-6 shadow-2xl flex flex-col max-h-[82vh]">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-medium text-periwinkle-text">Saved Timers &amp; Deadlines</h2>
+        <button
+          id="closeListModalBtn"
+          type="button"
+          class="p-2 rounded-full hover:bg-white/10 text-periwinkle-muted hover:text-periwinkle-text transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- List Container -->
+      <div id="deadlinesListContainer" class="space-y-2.5 overflow-y-auto pr-1 flex-1">
+        <!-- Populated dynamically via JS -->
+      </div>
+
+      <div class="pt-4 mt-3 border-t border-white/10 flex justify-between items-center gap-2">
+        <span class="text-xs text-periwinkle-muted">Tap an item to focus</span>
+        <div class="flex items-center gap-2">
+          <button
+            id="listAddTimerBtn"
+            type="button"
+            class="px-3.5 py-2 rounded-full bg-surface-pill hover:bg-surface-pillHover text-periwinkle-text text-xs font-semibold transition-colors"
+          >
+            + Timer
+          </button>
+          <button
+            id="listAddNewBtn"
+            type="button"
+            class="px-3.5 py-2 rounded-full bg-periwinkle text-surface-bg text-xs font-semibold hover:opacity-90 transition-opacity"
+          >
+            + Deadline
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Confirm Reset Arc -->
+  <div
+    id="confirmResetModal"
+    class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-sm rounded-3xl bg-surface-container border border-white/10 p-6 shadow-2xl">
+      <h2 class="text-lg font-medium text-periwinkle-text mb-2">Reset Progress Arc?</h2>
+      <p class="text-xs sm:text-sm text-periwinkle-muted mb-5 leading-relaxed">
+        This will reset only the visual progress circle to 100% from right now without changing your remaining time.
+      </p>
+      <div class="flex items-center justify-end gap-2.5">
+        <button
+          id="cancelResetArcBtn"
+          type="button"
+          class="px-5 py-2.5 rounded-full text-sm font-medium text-periwinkle-muted hover:text-periwinkle-text hover:bg-white/5 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          id="confirmResetArcBtn"
+          type="button"
+          class="px-5 py-2.5 rounded-full bg-periwinkle text-surface-bg font-semibold text-sm hover:opacity-95 active:scale-[0.98] transition-all"
+        >
+          Reset Arc
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Deadline Countdown Timer Application
+     * Calculates progress dynamically from startTime to deadlineTime using Date.now()
+     * so it remains drift-free across tab switches and page reloads.
+     */
+    (() => {
+      // Constants
+      const STORAGE_KEY = 'material_deadline_timer_v1';
+      const RING_RADIUS = 164;
+      const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // ~1030.44
+
+      // Application State
+      let state = {
+        deadlines: [],
+        activeId: null,
+        soundEnabled: true,
+      };
+
+      let modalMode = 'edit'; // 'edit' or 'create'
+      let alarmPlayingInterval = null;
+      let audioCtx = null;
+
+      // DOM Elements
+      const progressRing = document.getElementById('progressRing');
+      const countdownDisplay = document.getElementById('countdownDisplay');
+      const displayTitle = document.getElementById('displayTitle');
+      const dueTextDisplay = document.getElementById('dueTextDisplay');
+      const ringDeadlineSubtitle = document.getElementById('ringDeadlineSubtitle');
+
+      const timerRingControls = document.getElementById('timerRingControls');
+      const timerPlayPauseBtn = document.getElementById('timerPlayPauseBtn');
+      const timerPlayPauseIcon = document.getElementById('timerPlayPauseIcon');
+      const timerPlayPauseLabel = document.getElementById('timerPlayPauseLabel');
+      const timerResetBtn = document.getElementById('timerResetBtn');
+      const dismissAlarmBtn = document.getElementById('dismissAlarmBtn');
+
+      const burgerMenuWrapper = document.getElementById('burgerMenuWrapper');
+      const burgerMenuBtn = document.getElementById('burgerMenuBtn');
+      const burgerDropdown = document.getElementById('burgerDropdown');
+      const menuNewDeadlineBtn = document.getElementById('menuNewDeadlineBtn');
+      const menuNewTimerBtn = document.getElementById('menuNewTimerBtn');
+      const menuResetArcBtn = document.getElementById('menuResetArcBtn');
+
+      const openListBtn = document.getElementById('openListBtn');
+      const headerDeadlineCount = document.getElementById('headerDeadlineCount');
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+      const soundOnIcon = document.getElementById('soundOnIcon');
+      const soundOffIcon = document.getElementById('soundOffIcon');
+
+      // Modals & Form Elements
+      const deadlineModal = document.getElementById('deadlineModal');
+      const modalHeading = document.getElementById('modalHeading');
+      const deadlineForm = document.getElementById('deadlineForm');
+      const deadlineTitleInput = document.getElementById('deadlineTitleInput');
+      const deadlineDateInput = document.getElementById('deadlineDateInput');
+      const deadlineHoursInput = document.getElementById('deadlineHoursInput');
+      const deadlineMinutesInput = document.getElementById('deadlineMinutesInput');
+      const deadlineAmPmBtn = document.getElementById('deadlineAmPmBtn');
+      const formErrorMsg = document.getElementById('formErrorMsg');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const cancelModalBtn = document.getElementById('cancelModalBtn');
+
+      const confirmResetModal = document.getElementById('confirmResetModal');
+      const cancelResetArcBtn = document.getElementById('cancelResetArcBtn');
+      const confirmResetArcBtn = document.getElementById('confirmResetArcBtn');
+
+      const timerModal = document.getElementById('timerModal');
+      const timerForm = document.getElementById('timerForm');
+      const timerTitleInput = document.getElementById('timerTitleInput');
+      const timerHoursInput = document.getElementById('timerHoursInput');
+      const timerMinutesInput = document.getElementById('timerMinutesInput');
+      const timerSecondsInput = document.getElementById('timerSecondsInput');
+      const timerFormErrorMsg = document.getElementById('timerFormErrorMsg');
+      const closeTimerModalBtn = document.getElementById('closeTimerModalBtn');
+      const cancelTimerModalBtn = document.getElementById('cancelTimerModalBtn');
+
+      const listModal = document.getElementById('listModal');
+      const closeListModalBtn = document.getElementById('closeListModalBtn');
+      const deadlinesListContainer = document.getElementById('deadlinesListContainer');
+      const listAddNewBtn = document.getElementById('listAddNewBtn');
+      const listAddTimerBtn = document.getElementById('listAddTimerBtn');
+      const toastBanner = document.getElementById('toastBanner');
+
+      // Initialize SVG circumference
+      progressRing.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
+
+      /**
+       * Helper: Generate unique ID
+       */
+      function generateId() {
+        return 'dl_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+      }
+
+      /**
+       * Helper: Show transient notification pill
+       */
+      let toastTimeout = null;
+      function showToast(message) {
+        toastBanner.textContent = message;
+        toastBanner.classList.remove('opacity-0', 'translate-y-[-8px]');
+        toastBanner.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toastBanner.classList.remove('opacity-100', 'translate-y-0');
+          toastBanner.classList.add('opacity-0', 'translate-y-[-8px]');
+        }, 2400);
+      }
+
+      /**
+       * Persistence: Load from localStorage or create a default sample deadline
+       */
+      function loadState() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed.deadlines) && parsed.deadlines.length > 0) {
+              state = {
+                deadlines: parsed.deadlines.map((d) => ({
+                  ...d,
+                  type: d.type || 'deadline',
+                })),
+                activeId: parsed.activeId || parsed.deadlines[0].id,
+                soundEnabled: parsed.soundEnabled !== undefined ? parsed.soundEnabled : true,
+              };
+              return;
+            }
+          }
+        } catch (e) {
+          console.warn('Could not load saved deadlines:', e);
+        }
+
+        // Default initial deadline: 2 hours 4 mins 35 secs from now (matching visual feel of screenshot)
+        const now = Date.now();
+        const defaultDuration = (2 * 3600 + 4 * 60 + 35) * 1000;
+        const defaultItem = {
+          id: generateId(),
+          type: 'deadline',
+          title: 'Next Deadline',
+          startTime: now - (defaultDuration * 0.08), // slight initial arc offset like screenshot
+          deadlineTime: now + defaultDuration,
+          alarmDismissed: false,
+        };
+        state.deadlines = [defaultItem];
+        state.activeId = defaultItem.id;
+        saveState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.warn('Could not save deadlines:', e);
+        }
+        updateHeaderMeta();
+      }
+
+      function getActiveDeadline() {
+        return state.deadlines.find(d => d.id === state.activeId) || state.deadlines[0];
+      }
+
+      /**
+       * Web Audio API Gentle Material Chime
+       */
+      function playGentleChime() {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+          const notes = [587.33, 880.00]; // D5 -> A5 soft fifth chime
+
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.18);
+
+            gain.gain.setValueAtTime(0.001, now + idx * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.18 + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.18 + 0.85);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now + idx * 0.18);
+            osc.stop(now + idx * 0.18 + 0.9);
+          });
+        } catch (err) {
+          // Audio blocked until user gesture
+        }
+      }
+
+      function getItemRemaining(item, now = Date.now()) {
+        if (!item) return 0;
+        if (item.type === 'timer') {
+          return item.isRunning && item.endTime ? item.endTime - now : item.remainingMs;
+        }
+        return item.deadlineTime - now;
+      }
+
+      function startAlarmLoop(item) {
+        if (alarmPlayingInterval || item.alarmDismissed) return;
+        playGentleChime();
+        alarmPlayingInterval = setInterval(() => {
+          const current = getActiveDeadline();
+          const remaining = getItemRemaining(current);
+          if (!current || current.id !== item.id || current.alarmDismissed || remaining > 0) {
+            stopAlarmLoop();
+            return;
+          }
+          playGentleChime();
+        }, 3200);
+      }
+
+      function stopAlarmLoop() {
+        if (alarmPlayingInterval) {
+          clearInterval(alarmPlayingInterval);
+          alarmPlayingInterval = null;
+        }
+      }
+
+      /**
+       * Format Remaining or Overdue Milliseconds cleanly
+       */
+      function formatCountdown(ms) {
+        const isOverdue = ms < 0;
+        const absMs = Math.abs(ms);
+        const totalSeconds = isOverdue ? Math.floor(absMs / 1000) : Math.ceil(absMs / 1000);
+
+        const days = Math.floor(totalSeconds / 86400);
+        const hours = Math.floor((totalSeconds % 86400) / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+
+        const pad = (n) => String(n).padStart(2, '0');
+        const prefix = isOverdue && totalSeconds > 0 ? '-' : '';
+
+        if (days > 0) {
+          return `${prefix}${days}d ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+        }
+        if (hours > 0) {
+          return `${prefix}${hours}:${pad(minutes)}:${pad(seconds)}`;
+        }
+        return `${prefix}${pad(minutes)}:${pad(seconds)}`;
+      }
+
+      /**
+       * Format Human-Readable Target Due Date/Time
+       */
+      function formatTargetDate(timestamp) {
+        const target = new Date(timestamp);
+        const now = new Date();
+
+        const isToday =
+          target.getDate() === now.getDate() &&
+          target.getMonth() === now.getMonth() &&
+          target.getFullYear() === now.getFullYear();
+
+        const tomorrow = new Date(now);
+        tomorrow.setDate(now.getDate() + 1);
+        const isTomorrow =
+          target.getDate() === tomorrow.getDate() &&
+          target.getMonth() === tomorrow.getMonth() &&
+          target.getFullYear() === tomorrow.getFullYear();
+
+        const timeStr = target.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+        if (isToday) return `Due today at ${timeStr}`;
+        if (isTomorrow) return `Due tomorrow at ${timeStr}`;
+
+        const dateStr = target.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        return `Due ${dateStr} at ${timeStr}`;
+      }
+
+      /**
+       * Populate separate Date, HH, MM, AM/PM inputs from a timestamp
+       */
+      function setDeadlineInputsFromTimestamp(timestamp) {
+        const d = new Date(timestamp);
+        const pad = (n) => String(n).padStart(2, '0');
+        deadlineDateInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+        const hours24 = d.getHours();
+        const ampm = hours24 >= 12 ? 'PM' : 'AM';
+        const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+
+        deadlineHoursInput.value = String(hours12);
+        deadlineMinutesInput.value = pad(d.getMinutes());
+        deadlineAmPmBtn.dataset.ampm = ampm;
+        deadlineAmPmBtn.textContent = ampm;
+      }
+
+      /**
+       * Read separate Date, HH, MM, AM/PM inputs into a timestamp (or NaN if invalid)
+       */
+      function getTimestampFromDeadlineInputs() {
+        const dateVal = deadlineDateInput.value;
+        if (!dateVal) return NaN;
+
+        const [year, month, day] = dateVal.split('-').map(Number);
+        const hours12 = parseInt(deadlineHoursInput.value, 10);
+        const minutes = parseInt(deadlineMinutesInput.value, 10);
+        const ampm = deadlineAmPmBtn.dataset.ampm === 'PM' ? 'PM' : 'AM';
+
+        if (
+          !year || !month || !day ||
+          isNaN(hours12) || hours12 < 1 || hours12 > 12 ||
+          isNaN(minutes) || minutes < 0 || minutes > 59
+        ) {
+          return NaN;
+        }
+
+        let hours24 = hours12 % 12;
+        if (ampm === 'PM') hours24 += 12;
+
+        return new Date(year, month - 1, day, hours24, minutes, 0, 0).getTime();
+      }
+
+      /**
+       * Update Header Badge & Sound Icon
+       */
+      function updateHeaderMeta() {
+        headerDeadlineCount.textContent = `${state.deadlines.length}`;
+        if (state.soundEnabled) {
+          soundOnIcon.classList.remove('hidden');
+          soundOffIcon.classList.add('hidden');
+        } else {
+          soundOnIcon.classList.add('hidden');
+          soundOffIcon.classList.remove('hidden');
+        }
+      }
+
+      /**
+       * Main 60fps Render Loop
+       */
+      function renderLoop() {
+        const active = getActiveDeadline();
+        if (active) {
+          const now = Date.now();
+          const isTimer = active.type === 'timer';
+          const remaining = getItemRemaining(active, now);
+          const totalDuration = isTimer
+            ? Math.max(1000, active.durationMs)
+            : Math.max(1000, active.deadlineTime - active.startTime);
+
+          // Update Title & Mode-specific Ring Controls
+          displayTitle.textContent = active.title || (isTimer ? 'Timer' : 'Deadline');
+
+          if (isTimer) {
+            ringDeadlineSubtitle.classList.add('hidden');
+            timerRingControls.classList.remove('hidden');
+
+            if (active.isRunning && remaining > 0) {
+              timerPlayPauseLabel.textContent = 'Pause';
+              timerPlayPauseIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6" />`;
+              timerPlayPauseBtn.classList.remove('hidden');
+            } else if (remaining > 0) {
+              timerPlayPauseLabel.textContent = 'Start';
+              timerPlayPauseIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />`;
+              timerPlayPauseBtn.classList.remove('hidden');
+            } else {
+              timerPlayPauseBtn.classList.add('hidden');
+            }
+          } else {
+            ringDeadlineSubtitle.classList.remove('hidden');
+            timerRingControls.classList.add('hidden');
+            dueTextDisplay.textContent = formatTargetDate(active.deadlineTime);
+          }
+
+          if (remaining > 0) {
+            // Active Countdown State
+            stopAlarmLoop();
+            dismissAlarmBtn.classList.add('hidden');
+
+            const fractionRemaining = Math.min(1, Math.max(0, remaining / totalDuration));
+            // Deplete smoothly clockwise from 12 o'clock
+            const dashOffset = RING_CIRCUMFERENCE * (1 - fractionRemaining);
+
+            progressRing.style.strokeDashoffset = `${dashOffset}`;
+            progressRing.setAttribute('stroke', '#A8C7FA');
+            progressRing.classList.remove('ring-overdue-pulse');
+
+            countdownDisplay.textContent = formatCountdown(remaining);
+            countdownDisplay.classList.remove('text-overdue');
+            countdownDisplay.classList.add('text-periwinkle-text');
+
+            // Adjust font size dynamically if days are shown
+            if (remaining >= 86400 * 1000) {
+              countdownDisplay.className = 'text-3xl sm:text-5xl md:text-[52px] font-normal tracking-tight text-periwinkle-text tabular-nums leading-none';
+            } else {
+              countdownDisplay.className = 'text-5xl sm:text-6xl md:text-[64px] font-normal tracking-tight text-periwinkle-text tabular-nums leading-none';
+            }
+          } else {
+            // Reached 0 / Overdue State
+            progressRing.style.strokeDashoffset = '0';
+            progressRing.setAttribute('stroke', '#F2B8B5');
+            progressRing.classList.add('ring-overdue-pulse');
+
+            // For basic timer, clamp at 00:00 when finished; for deadline, show negative overdue time
+            countdownDisplay.textContent = isTimer ? '00:00' : formatCountdown(remaining);
+            countdownDisplay.className = 'text-5xl sm:text-6xl md:text-[64px] font-normal tracking-tight text-overdue tabular-nums leading-none';
+
+            if (!active.alarmDismissed) {
+              startAlarmLoop(active);
+              dismissAlarmBtn.classList.remove('hidden');
+            } else {
+              stopAlarmLoop();
+              dismissAlarmBtn.classList.add('hidden');
+            }
+          }
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      /**
+       * Open Set/Edit Deadline Modal
+       */
+      function openDeadlineModal(mode = 'edit') {
+        modalMode = mode;
+        formErrorMsg.classList.add('hidden');
+
+        if (mode === 'edit') {
+          const active = getActiveDeadline();
+          modalHeading.textContent = 'Edit Deadline';
+          deadlineTitleInput.value = active ? active.title : '';
+          const defaultTime = active && active.type !== 'timer' && active.deadlineTime > Date.now()
+            ? active.deadlineTime
+            : Date.now() + 3600 * 1000;
+          setDeadlineInputsFromTimestamp(defaultTime);
+        } else {
+          modalHeading.textContent = 'New Deadline';
+          deadlineTitleInput.value = '';
+          setDeadlineInputsFromTimestamp(Date.now() + 3600 * 1000);
+        }
+
+        deadlineModal.classList.remove('hidden');
+        deadlineModal.classList.add('flex');
+      }
+
+      function closeDeadlineModal() {
+        deadlineModal.classList.add('hidden');
+        deadlineModal.classList.remove('flex');
+      }
+
+      /**
+       * Open / Close New Timer Modal
+       */
+      function openTimerModal() {
+        timerFormErrorMsg.classList.add('hidden');
+        timerTitleInput.value = '';
+        timerHoursInput.value = '0';
+        timerMinutesInput.value = '25';
+        timerSecondsInput.value = '0';
+        timerModal.classList.remove('hidden');
+        timerModal.classList.add('flex');
+      }
+
+      function closeTimerModal() {
+        timerModal.classList.add('hidden');
+        timerModal.classList.remove('flex');
+      }
+
+      /**
+       * Render Saved Deadlines & Timers List inside Modal 2
+       */
+      function renderDeadlinesList() {
+        deadlinesListContainer.innerHTML = '';
+        const now = Date.now();
+
+        state.deadlines.forEach((item) => {
+          const isTimer = item.type === 'timer';
+          const isSelected = item.id === state.activeId;
+          const remaining = getItemRemaining(item, now);
+          const isOverdue = remaining <= 0;
+
+          const row = document.createElement('div');
+          row.className = `flex items-center justify-between p-3.5 rounded-2xl border transition-all cursor-pointer ${
+            isSelected
+              ? 'bg-surface-pill border-periwinkle-outline'
+              : 'bg-surface-bg/70 border-white/5 hover:bg-surface-pill/60'
+          }`;
+
+          const subText = isTimer
+            ? (isOverdue ? 'Finished' : `${formatCountdown(remaining)} ${item.isRunning ? 'running' : 'paused'}`)
+            : `${isOverdue ? 'Overdue' : formatCountdown(remaining) + ' left'} · ${formatTargetDate(item.deadlineTime)}`;
+
+          const infoDiv = document.createElement('div');
+          infoDiv.className = 'flex-1 min-w-0 pr-3';
+          infoDiv.innerHTML = `
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-periwinkle-text truncate">${item.title || (isTimer ? 'Timer' : 'Untitled Deadline')}</span>
+              <span class="px-2 py-0.5 text-[10px] rounded-full bg-white/5 text-periwinkle-muted">${isTimer ? 'Timer' : 'Deadline'}</span>
+              ${isSelected ? '<span class="px-2 py-0.5 text-[10px] rounded-full bg-periwinkle/20 text-periwinkle font-semibold">Active</span>' : ''}
+            </div>
+            <div class="text-xs mt-0.5 ${isOverdue ? 'text-overdue' : 'text-periwinkle-muted'} tabular-nums">
+              ${subText}
+            </div>
+          `;
+
+          infoDiv.addEventListener('click', () => {
+            state.activeId = item.id;
+            saveState();
+            closeListModal();
+          });
+
+          const actionsDiv = document.createElement('div');
+          actionsDiv.className = 'flex items-center gap-1';
+
+          if (state.deadlines.length > 1) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'p-2 rounded-full hover:bg-white/10 text-periwinkle-muted hover:text-overdue transition-colors';
+            delBtn.title = 'Delete deadline';
+            delBtn.innerHTML = `
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            `;
+            delBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              state.deadlines = state.deadlines.filter(d => d.id !== item.id);
+              if (state.activeId === item.id) {
+                state.activeId = state.deadlines[0].id;
+              }
+              saveState();
+              renderDeadlinesList();
+            });
+            actionsDiv.appendChild(delBtn);
+          }
+
+          row.appendChild(infoDiv);
+          row.appendChild(actionsDiv);
+          deadlinesListContainer.appendChild(row);
+        });
+      }
+
+      function openListModal() {
+        renderDeadlinesList();
+        listModal.classList.remove('hidden');
+        listModal.classList.add('flex');
+      }
+
+      function closeListModal() {
+        listModal.classList.add('hidden');
+        listModal.classList.remove('flex');
+      }
+
+      /**
+       * Burger Menu Helpers
+       */
+      function closeBurgerMenu() {
+        burgerDropdown.classList.add('hidden');
+        burgerMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      function toggleBurgerMenu() {
+        const isHidden = burgerDropdown.classList.contains('hidden');
+        if (isHidden) {
+          burgerDropdown.classList.remove('hidden');
+          burgerMenuBtn.setAttribute('aria-expanded', 'true');
+        } else {
+          closeBurgerMenu();
+        }
+      }
+
+      burgerMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleBurgerMenu();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!burgerMenuWrapper.contains(e.target)) {
+          closeBurgerMenu();
+        }
+      });
+
+      function openConfirmResetModal() {
+        confirmResetModal.classList.remove('hidden');
+        confirmResetModal.classList.add('flex');
+      }
+
+      function closeConfirmResetModal() {
+        confirmResetModal.classList.add('hidden');
+        confirmResetModal.classList.remove('flex');
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeBurgerMenu();
+          closeDeadlineModal();
+          closeTimerModal();
+          closeListModal();
+          closeConfirmResetModal();
+        }
+      });
+
+      menuNewDeadlineBtn.addEventListener('click', () => {
+        closeBurgerMenu();
+        openDeadlineModal('create');
+      });
+
+      menuNewTimerBtn.addEventListener('click', () => {
+        closeBurgerMenu();
+        openTimerModal();
+      });
+
+      menuResetArcBtn.addEventListener('click', () => {
+        closeBurgerMenu();
+        const active = getActiveDeadline();
+        if (!active) return;
+        const remaining = getItemRemaining(active);
+        if (remaining <= 0) {
+          showToast(active.type === 'timer' ? 'Timer already finished' : 'Deadline already passed');
+          return;
+        }
+        openConfirmResetModal();
+      });
+
+      cancelResetArcBtn.addEventListener('click', closeConfirmResetModal);
+      confirmResetModal.addEventListener('click', (e) => {
+        if (e.target === confirmResetModal) closeConfirmResetModal();
+      });
+
+      confirmResetArcBtn.addEventListener('click', () => {
+        const active = getActiveDeadline();
+        if (active) {
+          const now = Date.now();
+          const remaining = getItemRemaining(active, now);
+          if (remaining > 0) {
+            if (active.type === 'timer') {
+              active.durationMs = Math.max(1000, remaining);
+            } else {
+              active.startTime = now;
+              active.alarmDismissed = false;
+            }
+            saveState();
+            showToast('Progress arc reset to 100%');
+          }
+        }
+        closeConfirmResetModal();
+      });
+
+      // AM / PM Toggle inside Deadline Modal
+      deadlineAmPmBtn.addEventListener('click', () => {
+        const next = deadlineAmPmBtn.dataset.ampm === 'AM' ? 'PM' : 'AM';
+        deadlineAmPmBtn.dataset.ampm = next;
+        deadlineAmPmBtn.textContent = next;
+        formErrorMsg.classList.add('hidden');
+      });
+
+      // Subtitle inside ring opens Edit Deadline
+      ringDeadlineSubtitle.addEventListener('click', () => {
+        const active = getActiveDeadline();
+        if (active && active.type !== 'timer') {
+          openDeadlineModal('edit');
+        }
+      });
+
+      // Timer Play/Pause
+      timerPlayPauseBtn.addEventListener('click', () => {
+        const active = getActiveDeadline();
+        if (!active || active.type !== 'timer') return;
+        const now = Date.now();
+        const remaining = getItemRemaining(active, now);
+        if (remaining <= 0) return;
+
+        if (active.isRunning) {
+          active.remainingMs = remaining;
+          active.endTime = null;
+          active.isRunning = false;
+        } else {
+          active.endTime = now + active.remainingMs;
+          active.isRunning = true;
+        }
+        saveState();
+      });
+
+      // Timer Reset
+      timerResetBtn.addEventListener('click', () => {
+        const active = getActiveDeadline();
+        if (!active || active.type !== 'timer') return;
+        stopAlarmLoop();
+        active.remainingMs = active.durationMs;
+        active.endTime = null;
+        active.isRunning = false;
+        active.alarmDismissed = false;
+        saveState();
+        showToast('Timer reset');
+      });
+
+      // Dismiss Alarm Pill
+      dismissAlarmBtn.addEventListener('click', () => {
+        const active = getActiveDeadline();
+        if (!active) return;
+        active.alarmDismissed = true;
+        stopAlarmLoop();
+        saveState();
+        showToast('Alarm dismissed');
+      });
+
+      // Quick Preset Chips inside Modal
+      document.querySelectorAll('.preset-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const type = chip.dataset.preset;
+          const now = new Date();
+          let target = new Date(now);
+
+          switch (type) {
+            case '15m':
+              target = new Date(now.getTime() + 15 * 60 * 1000);
+              break;
+            case '30m':
+              target = new Date(now.getTime() + 30 * 60 * 1000);
+              break;
+            case '1h':
+              target = new Date(now.getTime() + 60 * 60 * 1000);
+              break;
+            case '2h':
+              target = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+              break;
+            case '3h':
+              target = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+              break;
+            case 'eod':
+              target.setHours(17, 0, 0, 0);
+              if (target.getTime() <= now.getTime()) {
+                target.setDate(target.getDate() + 1);
+              }
+              break;
+            case 'midnight':
+              target.setHours(23, 59, 0, 0);
+              if (target.getTime() <= now.getTime()) {
+                target.setDate(target.getDate() + 1);
+              }
+              break;
+          }
+
+          setDeadlineInputsFromTimestamp(target.getTime());
+          formErrorMsg.classList.add('hidden');
+        });
+      });
+
+      // Form Submission
+      deadlineForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const targetTimestamp = getTimestampFromDeadlineInputs();
+        const now = Date.now();
+
+        if (isNaN(targetTimestamp) || targetTimestamp <= now) {
+          formErrorMsg.classList.remove('hidden');
+          return;
+        }
+
+        const titleVal = deadlineTitleInput.value.trim() || 'Deadline';
+
+        if (modalMode === 'edit') {
+          const active = getActiveDeadline();
+          if (active && active.type !== 'timer') {
+            active.title = titleVal;
+            active.startTime = now;
+            active.deadlineTime = targetTimestamp;
+            active.alarmDismissed = false;
+          }
+        } else {
+          const newItem = {
+            id: generateId(),
+            type: 'deadline',
+            title: titleVal,
+            startTime: now,
+            deadlineTime: targetTimestamp,
+            alarmDismissed: false,
+          };
+          state.deadlines.unshift(newItem);
+          state.activeId = newItem.id;
+        }
+
+        stopAlarmLoop();
+        saveState();
+        closeDeadlineModal();
+        showToast('Deadline countdown started');
+      });
+
+      // Timer Preset Chips inside Timer Modal
+      document.querySelectorAll('.timer-preset-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const totalSec = parseInt(chip.dataset.timerSec, 10) || 0;
+          const hrs = Math.floor(totalSec / 3600);
+          const mins = Math.floor((totalSec % 3600) / 60);
+          const secs = totalSec % 60;
+          timerHoursInput.value = String(hrs);
+          timerMinutesInput.value = String(mins);
+          timerSecondsInput.value = String(secs);
+          timerFormErrorMsg.classList.add('hidden');
+        });
+      });
+
+      // Timer Form Submission
+      timerForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const hrs = Math.max(0, parseInt(timerHoursInput.value, 10) || 0);
+        const mins = Math.max(0, parseInt(timerMinutesInput.value, 10) || 0);
+        const secs = Math.max(0, parseInt(timerSecondsInput.value, 10) || 0);
+        const durationMs = (hrs * 3600 + mins * 60 + secs) * 1000;
+
+        if (durationMs <= 0) {
+          timerFormErrorMsg.classList.remove('hidden');
+          return;
+        }
+
+        const titleVal = timerTitleInput.value.trim() || 'Timer';
+        const now = Date.now();
+        const newTimer = {
+          id: generateId(),
+          type: 'timer',
+          title: titleVal,
+          durationMs,
+          remainingMs: durationMs,
+          endTime: now + durationMs,
+          isRunning: true,
+          alarmDismissed: false,
+        };
+
+        state.deadlines.unshift(newTimer);
+        state.activeId = newTimer.id;
+        stopAlarmLoop();
+        saveState();
+        closeTimerModal();
+        showToast('Timer started');
+      });
+
+      // Modal Open/Close Handlers
+      closeModalBtn.addEventListener('click', closeDeadlineModal);
+      cancelModalBtn.addEventListener('click', closeDeadlineModal);
+      deadlineModal.addEventListener('click', (e) => {
+        if (e.target === deadlineModal) closeDeadlineModal();
+      });
+
+      closeTimerModalBtn.addEventListener('click', closeTimerModal);
+      cancelTimerModalBtn.addEventListener('click', closeTimerModal);
+      timerModal.addEventListener('click', (e) => {
+        if (e.target === timerModal) closeTimerModal();
+      });
+
+      openListBtn.addEventListener('click', () => {
+        closeBurgerMenu();
+        openListModal();
+      });
+      closeListModalBtn.addEventListener('click', closeListModal);
+      listAddNewBtn.addEventListener('click', () => {
+        closeListModal();
+        openDeadlineModal('create');
+      });
+      listAddTimerBtn.addEventListener('click', () => {
+        closeListModal();
+        openTimerModal();
+      });
+      listModal.addEventListener('click', (e) => {
+        if (e.target === listModal) closeListModal();
+      });
+
+      // Sound Toggle
+      soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        if (!state.soundEnabled) stopAlarmLoop();
+        saveState();
+        showToast(state.soundEnabled ? 'Completion chime enabled' : 'Sound muted');
+      });
+
+      // Boot App
+      loadState();
+      updateHeaderMeta();
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>
