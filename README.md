@@ -1,7 +1,6 @@
 # Deadline Tracker
 
-**Live Demo:** [Try the Deadline Tracker →]([https://i-am-manware.github.io/your-repo-name/](https://herrypat.github.io/Deadline-tracker/))
-
+**Live Demo:** [Try the Deadline Tracker →] (https://herrypat.github.io/Deadline-tracker/)
 A lightweight, single-file deadline tracker built to turn abstract due dates into visual urgency.
 ## The Motto
 > **"Out of sight is out of mind. Seeing the clock tick makes it real."**
